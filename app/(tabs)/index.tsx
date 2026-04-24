@@ -1,98 +1,264 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import { useRouter } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Alert,
+  FlatList,
+  Pressable,
+  StyleSheet,
+  TextInput,
+  View,
+} from 'react-native';
 
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
+import { MessageItem } from '@/components/message-item';
 import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+import { APP_COLORS, APP_CONFIG, APP_DIMENS, APP_STRINGS } from '@/constants/resources';
+import { Colors } from '@/constants/theme';
+import { useColorScheme } from '@/hooks/use-color-scheme';
+import { fetchInitialMessages } from '@/services/api';
+import { configureNotifications, notifyIncomingMessage } from '@/services/notifications';
+import { ChatMessage } from '@/types/chat';
 
-export default function HomeScreen() {
+const REACTIONS = ['👍', '❤️', '😂'];
+
+export default function ChatScreen() {
+  const router = useRouter();
+  const colorScheme = useColorScheme() ?? 'light';
+  const palette = Colors[colorScheme];
+
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [draft, setDraft] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const reactionIndexRef = useRef(0);
+
+  const currentUser = APP_CONFIG.demoUserName;
+
+  const loadMessages = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const initialMessages = await fetchInitialMessages();
+      setMessages(initialMessages);
+    } catch {
+      setError(APP_STRINGS.errorLoadingMessages);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadMessages();
+  }, [loadMessages]);
+
+  useEffect(() => {
+    configureNotifications().catch(() => {
+      Alert.alert(APP_STRINGS.notificationPermissionError);
+    });
+  }, []);
+
+  const sendMessage = useCallback(() => {
+    const text = draft.trim();
+    if (!text) {
+      return;
+    }
+
+    const newMessage: ChatMessage = {
+      id: `mine-${Date.now()}`,
+      author: currentUser,
+      text,
+      isMine: true,
+    };
+
+    setMessages((prev) => [newMessage, ...prev]);
+    setDraft('');
+  }, [currentUser, draft]);
+
+  const reactToMessage = useCallback((id: string) => {
+    const nextReaction = REACTIONS[reactionIndexRef.current % REACTIONS.length];
+    reactionIndexRef.current += 1;
+
+    setMessages((prev) =>
+      prev.map((msg) => (msg.id === id ? { ...msg, reaction: nextReaction } : msg))
+    );
+  }, []);
+
+  const deleteMessage = useCallback((id: string) => {
+    setMessages((prev) => prev.filter((msg) => msg.id !== id));
+  }, []);
+
+  const onLongPressMessage = useCallback(
+    (message: ChatMessage) => {
+      Alert.alert(APP_STRINGS.longPressTitle, APP_STRINGS.longPressMessage, [
+        {
+          text: APP_STRINGS.reactAction,
+          onPress: () => reactToMessage(message.id),
+        },
+        {
+          text: APP_STRINGS.deleteAction,
+          style: 'destructive',
+          onPress: () => deleteMessage(message.id),
+        },
+        {
+          text: APP_STRINGS.cancelAction,
+          style: 'cancel',
+        },
+      ]);
+    },
+    [deleteMessage, reactToMessage]
+  );
+
+  const simulateIncomingMessage = useCallback(async () => {
+    const simulatedMessage: ChatMessage = {
+      id: `simulated-${Date.now()}`,
+      author: APP_STRINGS.systemAuthor,
+      text: APP_STRINGS.notificationBody,
+      isMine: false,
+    };
+
+    setMessages((prev) => [simulatedMessage, ...prev]);
+
+    await notifyIncomingMessage(APP_STRINGS.notificationTitle, APP_STRINGS.notificationBody);
+  }, []);
+
+  const listHeader = useMemo(
+    () => (
+      <View style={styles.header}>
+        <ThemedText type="title">{APP_STRINGS.chatTitle}</ThemedText>
+        <ThemedText>{APP_STRINGS.chatSubtitle}</ThemedText>
+
+        <Pressable
+          style={[styles.profileButton, { borderColor: palette.icon }]}
+          onPress={() =>
+            router.push({
+              pathname: '/profile',
+              params: { username: currentUser },
+            })
+          }>
+          <ThemedText type="link">{APP_STRINGS.profileButton}</ThemedText>
+        </Pressable>
+      </View>
+    ),
+    [currentUser, palette.icon, router]
+  );
+
   return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
+    <View style={[styles.screen, { backgroundColor: palette.background }]}>
+      {loading ? (
+        <View style={styles.centerContent}>
+          <ThemedText>{APP_STRINGS.loadingMessages}</ThemedText>
+        </View>
+      ) : error ? (
+        <View style={styles.centerContent}>
+          <ThemedText>{error}</ThemedText>
+          <Pressable style={[styles.retryButton, { borderColor: palette.icon }]} onPress={loadMessages}>
+            <ThemedText>{APP_STRINGS.retryButton}</ThemedText>
+          </Pressable>
+        </View>
+      ) : (
+        <FlatList
+          data={messages}
+          keyExtractor={(item) => item.id}
+          renderItem={({ item }) => (
+            <MessageItem message={item} onLongPress={onLongPressMessage} />
+          )}
+          contentContainerStyle={styles.listContent}
+          ListHeaderComponent={listHeader}
+          ListEmptyComponent={<ThemedText>{APP_STRINGS.emptyMessages}</ThemedText>}
+          inverted
         />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+      )}
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+      <View
+        style={[
+          styles.inputCard,
+          {
+            backgroundColor: palette.background,
+            borderColor: palette.icon,
+          },
+        ]}>
+        <TextInput
+          value={draft}
+          onChangeText={setDraft}
+          placeholder={APP_STRINGS.inputPlaceholder}
+          placeholderTextColor={palette.icon}
+          style={[styles.input, { color: palette.text }]}
+        />
+        <Pressable style={[styles.sendButton, { backgroundColor: palette.tint }]} onPress={sendMessage}>
+          <ThemedText style={styles.sendButtonText}>{APP_STRINGS.sendButton}</ThemedText>
+        </Pressable>
+      </View>
+
+      <Pressable
+        style={[styles.simulationButton, { borderColor: palette.icon }]}
+        onPress={simulateIncomingMessage}>
+        <ThemedText>{APP_STRINGS.notifyButton}</ThemedText>
+      </Pressable>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  titleContainer: {
+  screen: {
+    flex: 1,
+    padding: APP_DIMENS.screenPadding,
+    gap: APP_DIMENS.gapSm,
+  },
+  header: {
+    gap: APP_DIMENS.gapSm,
+    marginBottom: APP_DIMENS.gapMd,
+  },
+  profileButton: {
+    borderWidth: 1,
+    borderRadius: APP_DIMENS.radiusSm,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    alignSelf: 'flex-start',
+  },
+  listContent: {
+    paddingBottom: APP_DIMENS.gapMd,
+  },
+  inputCard: {
+    borderWidth: 1,
+    borderRadius: APP_DIMENS.radiusMd,
+    padding: APP_DIMENS.cardPadding,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: APP_DIMENS.gapSm,
+    elevation: 2,
+    shadowColor: APP_COLORS.shadow,
+    shadowOpacity: 0.08,
+    shadowOffset: { width: 0, height: 2 },
+    shadowRadius: 5,
   },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
+  input: {
+    flex: 1,
+    minHeight: 40,
   },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
+  sendButton: {
+    borderRadius: APP_DIMENS.radiusSm,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  sendButtonText: {
+    color: APP_COLORS.white,
+  },
+  retryButton: {
+    marginTop: APP_DIMENS.gapSm,
+    borderWidth: 1,
+    borderRadius: APP_DIMENS.radiusSm,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  centerContent: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  simulationButton: {
+    alignSelf: 'flex-start',
+    borderWidth: 1,
+    borderRadius: APP_DIMENS.radiusSm,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
   },
 });
