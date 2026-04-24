@@ -3,8 +3,8 @@ import React from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { HapticTab } from '@/components/haptic-tab';
-import { APP_STRINGS } from '@/constants/resources';
 import { IconSymbol } from '@/components/ui/icon-symbol';
+import { APP_STRINGS } from '@/constants/resources';
 import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 

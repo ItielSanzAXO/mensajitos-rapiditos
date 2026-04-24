@@ -1,32 +1,32 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Modal,
-  Pressable,
-  StyleSheet,
-  TextInput,
-  View,
-  FlatList,
-  Alert,
-  Vibration,
+    Alert,
+    FlatList,
+    Modal,
+    Pressable,
+    StyleSheet,
+    TextInput,
+    Vibration,
+    View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { MessageItem } from '@/components/message-item';
 import { ThemedText } from '@/components/themed-text';
 import {
-  APP_COLORS,
-  APP_DIMENS,
-  APP_STRINGS,
-  SIMULATED_SPANISH_MESSAGES,
+    APP_COLORS,
+    APP_DIMENS,
+    APP_STRINGS,
+    SIMULATED_SPANISH_MESSAGES,
 } from '@/constants/resources';
 import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useAppTheme } from '@/providers/app-theme-provider';
 import { fetchInitialMessages } from '@/services/api';
 import {
-  configureNotifications,
-  notifyIncomingMessageWithStatus,
+    configureNotifications,
+    notifyIncomingMessageWithStatus,
 } from '@/services/notifications';
 import { ChatMessage } from '@/types/chat';
 
