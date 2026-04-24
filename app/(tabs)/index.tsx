@@ -1,44 +1,32 @@
 import { useRouter } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Alert,
-  FlatList,
-  Pressable,
-  StyleSheet,
-  TextInput,
-  View,
-} from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { MessageItem } from '@/components/message-item';
 import { ThemedText } from '@/components/themed-text';
-import { APP_COLORS, APP_CONFIG, APP_DIMENS, APP_STRINGS } from '@/constants/resources';
+import { IconSymbol } from '@/components/ui/icon-symbol';
+import { APP_COLORS, APP_DIMENS, APP_STRINGS } from '@/constants/resources';
 import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
-import { fetchInitialMessages } from '@/services/api';
-import { configureNotifications, notifyIncomingMessage } from '@/services/notifications';
-import { ChatMessage } from '@/types/chat';
+import { fetchChatThreads } from '@/services/api';
+import { ChatThread } from '@/types/chat';
 
-const REACTIONS = ['👍', '❤️', '😂'];
-
-export default function ChatScreen() {
+export default function ChatsListScreen() {
   const router = useRouter();
   const colorScheme = useColorScheme() ?? 'light';
   const palette = Colors[colorScheme];
 
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [draft, setDraft] = useState('');
+  const [threads, setThreads] = useState<ChatThread[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const reactionIndexRef = useRef(0);
 
-  const currentUser = APP_CONFIG.demoUserName;
-
-  const loadMessages = useCallback(async () => {
+  const loadThreads = useCallback(async () => {
     setLoading(true);
     setError(null);
+
     try {
-      const initialMessages = await fetchInitialMessages();
-      setMessages(initialMessages);
+      const data = await fetchChatThreads();
+      setThreads(data);
     } catch {
       setError(APP_STRINGS.errorLoadingMessages);
     } finally {
@@ -47,153 +35,67 @@ export default function ChatScreen() {
   }, []);
 
   useEffect(() => {
-    loadMessages();
-  }, [loadMessages]);
-
-  useEffect(() => {
-    configureNotifications().catch(() => {
-      Alert.alert(APP_STRINGS.notificationPermissionError);
-    });
-  }, []);
-
-  const sendMessage = useCallback(() => {
-    const text = draft.trim();
-    if (!text) {
-      return;
-    }
-
-    const newMessage: ChatMessage = {
-      id: `mine-${Date.now()}`,
-      author: currentUser,
-      text,
-      isMine: true,
-    };
-
-    setMessages((prev) => [newMessage, ...prev]);
-    setDraft('');
-  }, [currentUser, draft]);
-
-  const reactToMessage = useCallback((id: string) => {
-    const nextReaction = REACTIONS[reactionIndexRef.current % REACTIONS.length];
-    reactionIndexRef.current += 1;
-
-    setMessages((prev) =>
-      prev.map((msg) => (msg.id === id ? { ...msg, reaction: nextReaction } : msg))
-    );
-  }, []);
-
-  const deleteMessage = useCallback((id: string) => {
-    setMessages((prev) => prev.filter((msg) => msg.id !== id));
-  }, []);
-
-  const onLongPressMessage = useCallback(
-    (message: ChatMessage) => {
-      Alert.alert(APP_STRINGS.longPressTitle, APP_STRINGS.longPressMessage, [
-        {
-          text: APP_STRINGS.reactAction,
-          onPress: () => reactToMessage(message.id),
-        },
-        {
-          text: APP_STRINGS.deleteAction,
-          style: 'destructive',
-          onPress: () => deleteMessage(message.id),
-        },
-        {
-          text: APP_STRINGS.cancelAction,
-          style: 'cancel',
-        },
-      ]);
-    },
-    [deleteMessage, reactToMessage]
-  );
-
-  const simulateIncomingMessage = useCallback(async () => {
-    const simulatedMessage: ChatMessage = {
-      id: `simulated-${Date.now()}`,
-      author: APP_STRINGS.systemAuthor,
-      text: APP_STRINGS.notificationBody,
-      isMine: false,
-    };
-
-    setMessages((prev) => [simulatedMessage, ...prev]);
-
-    await notifyIncomingMessage(APP_STRINGS.notificationTitle, APP_STRINGS.notificationBody);
-  }, []);
-
-  const listHeader = useMemo(
-    () => (
-      <View style={styles.header}>
-        <ThemedText type="title">{APP_STRINGS.chatTitle}</ThemedText>
-        <ThemedText>{APP_STRINGS.chatSubtitle}</ThemedText>
-
-        <Pressable
-          style={[styles.profileButton, { borderColor: palette.icon }]}
-          onPress={() =>
-            router.push({
-              pathname: '/profile',
-              params: { username: currentUser },
-            })
-          }>
-          <ThemedText type="link">{APP_STRINGS.profileButton}</ThemedText>
-        </Pressable>
-      </View>
-    ),
-    [currentUser, palette.icon, router]
-  );
+    loadThreads();
+  }, [loadThreads]);
 
   return (
-    <View style={[styles.screen, { backgroundColor: palette.background }]}>
+    <SafeAreaView style={[styles.screen, { backgroundColor: palette.background }]} edges={['top', 'left', 'right']}>
+      <View style={styles.header}>
+        <View style={styles.headerRow}>
+          <IconSymbol size={28} name="message.fill" color={APP_COLORS.paletteB} />
+          <ThemedText type="title">{APP_STRINGS.chatTitle}</ThemedText>
+        </View>
+        <ThemedText>{APP_STRINGS.chatSubtitle}</ThemedText>
+      </View>
+
       {loading ? (
         <View style={styles.centerContent}>
-          <ThemedText>{APP_STRINGS.loadingMessages}</ThemedText>
+          <ThemedText>{APP_STRINGS.listLoading}</ThemedText>
         </View>
       ) : error ? (
         <View style={styles.centerContent}>
           <ThemedText>{error}</ThemedText>
-          <Pressable style={[styles.retryButton, { borderColor: palette.icon }]} onPress={loadMessages}>
+          <Pressable style={[styles.retryButton, { borderColor: palette.icon }]} onPress={loadThreads}>
             <ThemedText>{APP_STRINGS.retryButton}</ThemedText>
           </Pressable>
         </View>
       ) : (
         <FlatList
-          data={messages}
+          data={threads}
           keyExtractor={(item) => item.id}
-          renderItem={({ item }) => (
-            <MessageItem message={item} onLongPress={onLongPressMessage} />
-          )}
           contentContainerStyle={styles.listContent}
-          ListHeaderComponent={listHeader}
-          ListEmptyComponent={<ThemedText>{APP_STRINGS.emptyMessages}</ThemedText>}
-          inverted
+          ListEmptyComponent={<ThemedText>{APP_STRINGS.chatsEmpty}</ThemedText>}
+          renderItem={({ item }) => (
+            <Pressable
+              style={[styles.threadCard, { borderColor: palette.icon, backgroundColor: APP_COLORS.paletteA }]}
+              onPress={() =>
+                router.push({
+                  pathname: '/chat/[id]',
+                  params: { id: item.id, title: item.title },
+                })
+              }>
+              <View style={styles.threadTopRow}>
+                <View style={styles.threadNameRow}>
+                  <IconSymbol size={18} name="person.fill" color="#0e2d3f" />
+                  <ThemedText type="defaultSemiBold" style={styles.threadTitle}>
+                    {item.title}
+                  </ThemedText>
+                </View>
+                {item.unreadCount > 0 ? (
+                  <View style={styles.unreadBadge}>
+                    <ThemedText style={styles.unreadText}>{item.unreadCount}</ThemedText>
+                  </View>
+                ) : null}
+              </View>
+
+              <ThemedText numberOfLines={2} style={styles.previewText}>
+                {item.preview}
+              </ThemedText>
+            </Pressable>
+          )}
         />
       )}
-
-      <View
-        style={[
-          styles.inputCard,
-          {
-            backgroundColor: palette.background,
-            borderColor: palette.icon,
-          },
-        ]}>
-        <TextInput
-          value={draft}
-          onChangeText={setDraft}
-          placeholder={APP_STRINGS.inputPlaceholder}
-          placeholderTextColor={palette.icon}
-          style={[styles.input, { color: palette.text }]}
-        />
-        <Pressable style={[styles.sendButton, { backgroundColor: palette.tint }]} onPress={sendMessage}>
-          <ThemedText style={styles.sendButtonText}>{APP_STRINGS.sendButton}</ThemedText>
-        </Pressable>
-      </View>
-
-      <Pressable
-        style={[styles.simulationButton, { borderColor: palette.icon }]}
-        onPress={simulateIncomingMessage}>
-        <ThemedText>{APP_STRINGS.notifyButton}</ThemedText>
-      </Pressable>
-    </View>
+    </SafeAreaView>
   );
 }
 
@@ -201,46 +103,24 @@ const styles = StyleSheet.create({
   screen: {
     flex: 1,
     padding: APP_DIMENS.screenPadding,
-    gap: APP_DIMENS.gapSm,
   },
   header: {
-    gap: APP_DIMENS.gapSm,
     marginBottom: APP_DIMENS.gapMd,
+    gap: 6,
   },
-  profileButton: {
-    borderWidth: 1,
-    borderRadius: APP_DIMENS.radiusSm,
-    paddingVertical: 8,
-    paddingHorizontal: 10,
-    alignSelf: 'flex-start',
-  },
-  listContent: {
-    paddingBottom: APP_DIMENS.gapMd,
-  },
-  inputCard: {
-    borderWidth: 1,
-    borderRadius: APP_DIMENS.radiusMd,
-    padding: APP_DIMENS.cardPadding,
+  headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 8,
+  },
+  listContent: {
     gap: APP_DIMENS.gapSm,
-    elevation: 2,
-    shadowColor: APP_COLORS.shadow,
-    shadowOpacity: 0.08,
-    shadowOffset: { width: 0, height: 2 },
-    shadowRadius: 5,
+    paddingBottom: APP_DIMENS.gapMd,
   },
-  input: {
+  centerContent: {
     flex: 1,
-    minHeight: 40,
-  },
-  sendButton: {
-    borderRadius: APP_DIMENS.radiusSm,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-  },
-  sendButtonText: {
-    color: APP_COLORS.white,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   retryButton: {
     marginTop: APP_DIMENS.gapSm,
@@ -249,16 +129,47 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 8,
   },
-  centerContent: {
+  threadCard: {
+    borderWidth: 1,
+    borderRadius: 16,
+    padding: APP_DIMENS.cardPadding,
+    shadowColor: APP_COLORS.shadow,
+    shadowOpacity: 0.1,
+    shadowOffset: { width: 0, height: 2 },
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  threadTopRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
+  threadNameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
     flex: 1,
+    gap: 6,
+  },
+  threadTitle: {
+    flex: 1,
+    color: '#0e2d3f',
+    paddingRight: 8,
+  },
+  previewText: {
+    color: '#173042',
+  },
+  unreadBadge: {
+    minWidth: 24,
+    height: 24,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: APP_COLORS.paletteD,
+    paddingHorizontal: 6,
   },
-  simulationButton: {
-    alignSelf: 'flex-start',
-    borderWidth: 1,
-    borderRadius: APP_DIMENS.radiusSm,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
+  unreadText: {
+    color: '#24430e',
+    fontWeight: '700',
   },
 });

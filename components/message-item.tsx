@@ -9,9 +9,10 @@ import { ChatMessage } from '@/types/chat';
 type MessageItemProps = {
   message: ChatMessage;
   onLongPress: (message: ChatMessage) => void;
+  selected?: boolean;
 };
 
-export function MessageItem({ message, onLongPress }: MessageItemProps) {
+export function MessageItem({ message, onLongPress, selected = false }: MessageItemProps) {
   const colorScheme = useColorScheme() ?? 'light';
   const palette = Colors[colorScheme];
 
@@ -21,6 +22,7 @@ export function MessageItem({ message, onLongPress }: MessageItemProps) {
         onLongPress={() => onLongPress(message)}
         style={[
           styles.bubble,
+          selected && styles.selectedBubble,
           {
             backgroundColor: message.isMine ? palette.tint : palette.background,
             borderColor: palette.icon,
@@ -62,5 +64,9 @@ const styles = StyleSheet.create({
   },
   reactionText: {
     fontSize: 18,
+  },
+  selectedBubble: {
+    borderWidth: 2,
+    transform: [{ scale: 1.01 }],
   },
 });

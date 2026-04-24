@@ -1,11 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
-  createContext,
-  PropsWithChildren,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
+    createContext,
+    PropsWithChildren,
+    useContext,
+    useEffect,
+    useMemo,
+    useState,
 } from 'react';
 import { useColorScheme as useNativeColorScheme } from 'react-native';
 
@@ -15,6 +15,8 @@ type AppThemeContextValue = {
   colorScheme: 'light' | 'dark';
   darkModeEnabled: boolean;
   setDarkModeEnabled: (enabled: boolean) => void;
+  username: string;
+  setUsername: (value: string) => void;
 };
 
 const AppThemeContext = createContext<AppThemeContextValue | undefined>(undefined);
@@ -22,6 +24,7 @@ const AppThemeContext = createContext<AppThemeContextValue | undefined>(undefine
 export function AppThemeProvider({ children }: PropsWithChildren) {
   const nativeScheme = useNativeColorScheme();
   const [darkModeEnabled, setDarkModeEnabled] = useState(nativeScheme === 'dark');
+  const [username, setUsername] = useState(APP_CONFIG.demoUserName);
   const [hasLoadedPreference, setHasLoadedPreference] = useState(false);
 
   useEffect(() => {
@@ -32,6 +35,11 @@ export function AppThemeProvider({ children }: PropsWithChildren) {
         const stored = await AsyncStorage.getItem(APP_CONFIG.themeStorageKey);
         if (mounted && stored != null) {
           setDarkModeEnabled(stored === 'true');
+        }
+
+        const storedUsername = await AsyncStorage.getItem(APP_CONFIG.userNameStorageKey);
+        if (mounted && storedUsername) {
+          setUsername(storedUsername);
         }
       } finally {
         if (mounted) {
@@ -55,15 +63,21 @@ export function AppThemeProvider({ children }: PropsWithChildren) {
     AsyncStorage.setItem(APP_CONFIG.themeStorageKey, String(darkModeEnabled)).catch(() => {
       // A persistence error should not block the app.
     });
-  }, [darkModeEnabled, hasLoadedPreference]);
+
+    AsyncStorage.setItem(APP_CONFIG.userNameStorageKey, username).catch(() => {
+      // A persistence error should not block the app.
+    });
+  }, [darkModeEnabled, hasLoadedPreference, username]);
 
   const value = useMemo<AppThemeContextValue>(
     () => ({
       colorScheme: darkModeEnabled ? 'dark' : 'light',
       darkModeEnabled,
       setDarkModeEnabled,
+      username,
+      setUsername,
     }),
-    [darkModeEnabled]
+    [darkModeEnabled, username]
   );
 
   return <AppThemeContext.Provider value={value}>{children}</AppThemeContext.Provider>;

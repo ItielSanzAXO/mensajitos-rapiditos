@@ -1,5 +1,5 @@
 import { APP_CONFIG } from '@/constants/resources';
-import { ChatMessage } from '@/types/chat';
+import { ChatMessage, ChatThread } from '@/types/chat';
 
 type JsonPlaceholderComment = {
   id: number;
@@ -24,4 +24,23 @@ export async function fetchInitialMessages(): Promise<ChatMessage[]> {
     text: item.body,
     isMine: false,
   }));
+}
+
+export async function fetchChatThreads(): Promise<ChatThread[]> {
+  const messages = await fetchInitialMessages();
+
+  return [
+    {
+      id: '1',
+      title: 'Mensajes rapioditos',
+      preview: messages[0]?.text ?? 'Hola Mundo',
+      unreadCount: 2,
+    },
+    {
+      id: '2',
+      title: 'Punky',
+      preview: messages[1]?.text ?? 'Hola Mundo',
+      unreadCount: 1,
+    },
+  ];
 }
